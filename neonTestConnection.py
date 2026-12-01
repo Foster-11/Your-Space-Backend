@@ -17,7 +17,7 @@ Read each key-value pair and add it to os.environ.
 Not override existing environment variables (override=False). Pass override=True to override existing variables.
 """
 load_dotenv() # reads variables from a .env file and sets them in os.environ
-DATABASE_URL = os.getenv("DATABASE_URL") 
+DATABASE_URL = os.getenv("DATABASE_URL_UNPOOLED") 
 
 
 # Crea un engine para abrir conexiones con la base configurada.

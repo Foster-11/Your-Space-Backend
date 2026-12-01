@@ -79,10 +79,8 @@ También hay que considerar que cuando el sistema está registrando información
 
 ## Estado actual
 
-El engine SQLAlchemy toma `DATABASE_URL` del entorno y los modelos ORM y
-repositorios están en desarrollo. Los routers aún pasan `None` como repositorio
+ Los routers aún pasan `None` como repositorio
 en algunos casos, por lo que la persistencia no está conectada al flujo HTTP.
-También hay que alinear algunos nombres de las clases ORM con las referencias
-que usan las relaciones y los repositorios antes de ejecutar esa integración.
+
 
 

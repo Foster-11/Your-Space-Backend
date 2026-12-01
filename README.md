@@ -12,6 +12,7 @@
  - [🧩 Estructura del Backend](#-estructura-del-backend)
  - [🏛️ Arquitectura del Sistema](#️-arquitectura-del-sistema)
  - [🧱 Capas y Módulos](#-capas-y-módulos)
+ - [🎯Variables de Entorno](#variables-de-entorno)
  - [❓ Q&A](#qa)
  - [🛤️ Flujos](#️-flujos)
 
@@ -361,6 +362,27 @@ inyecta estos repositorios de forma consistente; consulta
 [Persistencia e infraestructura](./infrastructure/README.md) para más detalles.
 
 
+## 🎯Variables de Entorno
+
+Aprender sobre variables de entorno es muy importante, es de uso común en muchos proyectos.
+Cada aplicación tiene su propia configuración la cual cambia dependiendo de dónde se ejecuta: tokens, contraseñas, claves de API. 
+
+ - **¿Qué es una variable de entorno?**
+
+Es un par *clave-valor* existente en el entorno del sistema operativo donde se ejecuta un proceso.
+
+- **¿Por qué no hay que hardcodear la configuración del código?**
+
+Tus credenciales van a quedar en el historial de git para siempre. Si tienes tu repositorio público, cualquiera puede tener acceso con tus credenciales. 
+Si utilizas varios ambientes de desarrollo, sería un problema también porque cada ambiente requiere credenciales diferentes.
+
+- **El archivo `.env`**
+
+Este archivo normalmente se encuentra en la raiz de tu proyecto, solo localmente. La aplicación debe leerlo y cargar las variables. Nota el `.gitignore`, esto es muy importante para los desarrolladores, gracias a él, hay archivos que git va a omitir intencionalemte al momento de leer nuestros repositorios y precisamente es ley agregar `.env` al contenido de `.gitignore`.
+
+Nota que aquí, yo dejo un archivo llamado `.env.template` notorio, visible a propósito, pero este no contiene secretos ni valores, solo tiene el nombres necesarios que usa el sistema. Si tu quieres logar ejecutar el código por ti mismo, lo primero que debes hacer es darle valores a las claves en este template.
+
+
 ## ❓Q&A
 **1. ¿Cómo inicia el servidor?**
 
@@ -409,9 +431,11 @@ para declarar rutas y genera un esquema OpenAPI que puede mostrarse, por
 ejemplo, en Swagger UI. Esta interfaz ayuda a explorar la API; no reemplaza
 herramientas de pruebas como Postman.
 
-**7. ¿Qué quiere decir que " los servicios usan operaciones de repositorio por convención"?
+**7. ¿Qué quiere decir que " los servicios usan operaciones de repositorio por convención"?***
 
 Significa que los servicios asumen que el repositorio tendrá ciertos métodos, aunque todavía no existe una interfaz o contrato formal que los obligue.
+
+
 
 ---
 

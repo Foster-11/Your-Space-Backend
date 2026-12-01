@@ -20,7 +20,7 @@ Debería modificar el archivo donde se cargan las credenciales de neon para que 
 # access to the values within the .ini file in use.
 config = context.config
 
-database_url = os.getenv("DATABASE_URL")
+database_url = os.getenv("DATABASE_URL_UNPOOLED")
 
 if not database_url:
     raise ValueError(

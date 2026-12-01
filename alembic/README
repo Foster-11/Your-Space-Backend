@@ -1,1 +1,27 @@
-Generic single-database configuration.
+## Configurar `env.py`con los accesos a la base de datos POR PRIMERA VEZ
+Como estoy utilizando neon, basta solo con cargar el string connection desde `.env` al env.py dentro de la carpeta de alembic
+
+También es importante que alembic pueda leer los Modelos ORM, por eso :
+
+```python
+from infrastructure.db.base import Base
+
+target_metadata = Base.metadata 
+```
+
+Luego se ejecuta 
+
+```Bash
+alembic revision --autogenerate -m "initial schema"
+```
+
+Este comando es muy interesante, luego de ejecutarlo por primera vez, se genera un archivo dentro de la carpeta de `versions` con la información de las acciones autogeneradas de alembic con respecto a las migraciones. Recomiendo mucho observar este archivo inicial y los posteriores.
+
+
+- Aun no existen las tablas en Neon, o en la base de datos. Para aplicarlo, debemos ejecutar:
+
+```Bash
+alembic upgrade head
+```
+
+Ahora tus endpoints registrarán operaciones reales contra neon

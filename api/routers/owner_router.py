@@ -3,7 +3,9 @@
 # owner_router.py : recibe request, valida datos con shemas y llama al servicio correspondiente
 
 #api/routers/owner_router.py
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Depends
+from sqlalchemy.orm import Session
+from infrastructure.db.session import get_db
 
 from api.schemas import (
     OwnerCreateSchema,
@@ -37,17 +39,20 @@ status_code=status.HTTP_201_CREATED : Indica que se ha creado un nuevo recurso (
     response_model=OwnerResponseSchema,
     status_code=status.HTTP_201_CREATED,
 )
-def create_owner(payload: OwnerCreateSchema):
+def create_owner(
+    payload: OwnerCreateSchema,
+    db: Session = Depends(get_db),
+):
+    repo: SqlAlchemyOwnerRepository = SqlAlchemyOwnerRepository(db)
     try:
         owner = register_owner(
-            owner_repo=None, # Temporal: debe inyectarse un repositorio para que este endpoint pueda ejecutarse.
+            owner_repo=repo, 
             name=payload.name,
             last_name=payload.last_name,
             email=payload.email,
             password=payload.password,
         )
         return owner
-
     except OwnerAlreadyExistsError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
