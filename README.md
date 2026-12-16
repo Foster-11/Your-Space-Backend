@@ -200,6 +200,7 @@ root/
 │   │   └── reservation_service.py
 │
 ├── infrastructure/         # Detalles técnicos
+|   ├──config.py            # Centraliza la configuración para la conexión a Neon
 │   ├── db/
 │   │   ├── session.py      # configuración del engine SQLAlchemy
 │   │   ├── base.py         # Base declarativa de SQLAlchemy
@@ -208,7 +209,13 @@ root/
 │   │       ├── owner_repository.py
 │   │       ├── space_repository.py
 │   │       └── reservation_repository.py
-│   ├── broker/             # futuros eventos/mensajería
+│   ├── broker/             # (No existe aún)futuros eventos/mensajería
+|
+├── alembic/
+|   ├──versions/
+|   ├──env.py
+|   ├──script.py.mako
+|   └──README.md
 │
 ├── tests/
 │   ├── unit/
@@ -219,7 +226,7 @@ root/
 │   ├── conftest.py        # configuración personalizada para testing - pytest
 │   └── README.md          # Documentación de las pruebas realizadas
 │
-├── .env.template
+├── .env.template          # template con los indicadores de la configuración
 ├── .gitignore
 ├── requirements.txt
 ├── sonar-project.properties    # Configuración personalizada para sonarQube local
