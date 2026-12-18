@@ -76,45 +76,63 @@ Actualmente pensamos de una manera nuestra estructura de datos, pero si queremos
 También hay que considerar que cuando el sistema está registrando información nueva, hay que actualizar nuestra base de datos constantemente con cada operacion de persistencia que ejecute el sistema. Este también es el principal motivo por el que lo vamos a usar. 
 
 
+## Migraciones con Alembic
 
-## Estado actual
+```bash
+alembic current                                   # revisión aplicada en la base
+alembic revision --autogenerate -m "descripción"  # genera una migración desde los modelos
+alembic upgrade head                              # aplica las migraciones pendientes
+alembic check                                     # verifica que modelos y base coincidan
+```
 
- Los routers aún pasan `None` como repositorio
-en algunos casos, por lo que la persistencia no está conectada al flujo HTTP.
+Buenas prácticas:
+- **Revisa cada migración generada** antes de aplicarla.
+- Si agregas un modelo, impórtalo en `infrastructure/db/models/__init__.py`; si no,
+  Alembic no lo ve y genera una migración vacía.
+- Las migraciones ya aplicadas no se borran: los cambios nuevos van en una migración nueva.
+- `autogenerate` exige que la base esté en el último *head*; si hay una migración
+  pendiente, falla con `Target database is not up to date` (ver Troubleshooting).
 
 
 
-# TroubleShooting
+## Troubleshooting
 
-## TS-INFRA-001: `getaddrinfo failed` al conectar con Neon (Windows)
+### TS-INFRA-001: `getaddrinfo failed` al conectar con Neon (Windows)
 
-**Síntoma**
-`psycopg.OperationalError: failed to resolve host 'ep-xxxx.<region>.aws.neon.tech':
-[Errno 11001] getaddrinfo failed`
+**Síntoma:** `psycopg.OperationalError: failed to resolve host '...neon.tech': [Errno 11001] getaddrinfo failed`.
+Es intermitente: a veces la conexión funciona y a veces no.
 
-**Diagnóstico**
-- El error ocurre antes de enviar credenciales: es un fallo de resolución de nombres,
-  no de autenticación ni de pooled/unpooled.
-- `nslookup <host>` resuelve correctamente, pero Python falla. `nslookup` hace su propia
-  consulta DNS; Python usa el resolver del sistema operativo.
+**Diagnóstico:** El error ocurre antes de enviar credenciales, por lo que no es de
+autenticación ni de pooled/unpooled. `nslookup <host>` puede resolver bien mientras
+Python falla. En un caso, `Resolve-DnsName` respondió "Se ha rechazado la operación DNS"
+(REFUSED) con la caché DNS vacía, lo que apunta al servidor DNS y no a la caché.
 
-**Causa probable**
-Caché DNS de Windows con una respuesta negativa o desactualizada (por ejemplo, tras
-regenerar el endpoint). Se infiere porque limpiar la caché lo resolvió.
+**Causa:** No confirmada. Hipótesis principal: el servidor DNS del router rechaza
+consultas de forma intermitente.
 
-**Solución**
-Ejecutar la terminal como administrador y limpiar la caché:
-
+**Solución temporal:** limpiar la caché DNS de Windows como administrador.
 - PowerShell / CMD: `ipconfig /flushdns`
-- Git Bash: `ipconfig //flushdns`
-  (con un solo `/`, MSYS lo interpreta como una ruta de archivo)
+- Git Bash: `ipconfig //flushdns` (con un solo `/`, Git Bash lo interpreta como una ruta)
 
-**Verificación**
-`python neonTestConnection.py` imprime la versión de PostgreSQL.
+**Si persiste:** configurar un DNS público (por ejemplo, `1.1.1.1` y `8.8.8.8`) en el adaptador de red.
 
-**Si persiste**
-Probar `socket.getaddrinfo(host, 5432)` desde Python, revisar VPN/antivirus y
-comprobar el puerto con `Test-NetConnection <host> -Port 5432`.
+### TS-INFRA-002: `No module named 'psycopg2'`
 
+**Causa:** Las URLs de Neon empiezan con `postgresql://`, que SQLAlchemy asocia a psycopg2.
+**Solución:** instalar `psycopg[binary]` y usar `postgresql+psycopg://`. Este proyecto lo
+hace en `infrastructure/config.py`; todo código nuevo debe leer la URL desde ahí.
 
+### TS-INFRA-003: `Target database is not up to date`
 
+**Causa:** existe una migración en `alembic/versions/` que la base aún no aplicó
+(por ejemplo, tras borrar las tablas a mano).
+**Solución:** `alembic heads`, `alembic current` y luego `alembic upgrade head`.
+
+### TS-INFRA-004: `expression 'X' failed to locate a name` (SQLAlchemy)
+
+**Síntoma:** `InvalidRequestError` en la primera consulta ORM; la API arranca bien.
+**Causa:** el texto dentro de `relationship("X")` no coincide con el nombre de ninguna
+clase mapeada, o el módulo de esa clase no se importó. SQLAlchemy resuelve las
+relaciones al primer uso, y Alembic no las valida.
+**Solución:** usar el nombre exacto de la clase (por ejemplo, `"OwnerInfrastructureModel"`)
+e importar todos los modelos en `infrastructure/db/models/__init__.py`.

@@ -29,21 +29,22 @@ FastAPI
 Pytest
 Pydantic
 SQLAlchemy
-PostgreSQL alojado en Neon (conexión configurada; integración de la API pendiente)
+Alembic (migraciones del esquema)
+psycopg 3 (driver de PostgreSQL)
+PostgreSQL alojado en Neon (conectado; el registro de owner persiste datos)
 Arquitectura por capas
 SonarQube
 Uvicorn
 OpenAPI
 
-En progreso ------------------------> Próximo 
+En progreso ------------------------> Próximo
 
+JWT
+Flujos de space y reservation
 LLM Local --> Chatbot
 Docker
 GitHub Actions
-JWT
-Alembic
 ```
-
 
 ## ⚙️ Setup
 
@@ -55,13 +56,18 @@ Alembic
 
 *Frameworks e imports relevantes:*
 - **fastapi** --> web framework
-- **psycopg2-binary** --> Database adapter
+- **psycopg[binary]** --> driver de PostgreSQL (psycopg 3, el recomendado por Neon)
 - **sqlalchemy** --> SQL and ORM features
 - **pytest** --> testing framework
 - **coverage** --> measuring code coverage
 - **pytest-cov** --> pytest plugin
 - **passlib** --> hashing password library
 - **bcrypt** --> password hashing algorithm
+- **alembic** --> migraciones del esquema de la base de datos
+- **python-dotenv** --> carga las variables del archivo `.env`
+- **pydantic-settings** --> configuración validada (`infrastructure/config.py`)
+- **asyncpg** --> database interface library designed specifically for PostgreSQL and Python/asyncio 
+
 
 ### Paso 1 — Clonar el repositorio
 
@@ -121,15 +127,21 @@ pip install -r requirements.txt
 
 ### Configurar la conexión a la base de datos
 
-La aplicación lee `DATABASE_URL` del entorno. Para desarrollo local, se puede
-usar un archivo `.env` basado en `.env.template`; no se debe subir el archivo
-con credenciales al repositorio. La conexión permite acceder a la base, pero no
-crea ni actualiza automáticamente sus tablas. Consulta
-[Persistencia e infraestructura](./infrastructure/README.md) para administrar
-el esquema con migraciones.
+1. Crea una base de datos en Neon y copia sus dos connection strings:
+   la **pooled** y la **unpooled** (ver [Variables de Entorno](#variables-de-entorno)).
+2. Copia `.env.template` a `.env` y completa los valores. `.env` nunca se sube al repositorio.
+3. Verifica la conexión (opcional): `python neonTestConnection.py`.
+4. Crea las tablas aplicando las migraciones:
 
-Neon CLI es opcional; no es necesario instalarlo para que SQLAlchemy use una
-URL de conexión.
+```bash
+alembic upgrade head
+```
+
+La conexión por sí sola no crea tablas: el esquema se administra con Alembic.
+Consulta [Persistencia e infraestructura](./infrastructure/README.md) para el
+detalle de migraciones y la sección de Troubleshooting.
+
+Neon CLI es opcional; no es necesario para que SQLAlchemy use una URL de conexión.
 
 ---
 
@@ -240,9 +252,10 @@ root/
 
 - **¿Qué arquitectura utiliza YourSpace?**
 
-YourSpace está organizado como un monolito con módulos y capas. La separación
-está en desarrollo: algunas rutas HTTP aún usan valores de ejemplo y todavía no
-están conectadas con los repositorios SQLAlchemy.
+YourSpace está organizado como un monolito con módulos y capas. El flujo de
+**registro de propietario** ya recorre todas las capas hasta PostgreSQL. Los demás
+endpoints (login, consulta y borrado de owners) siguen siendo provisionales y se
+irán conectando flujo por flujo.
 
 Esta decisión fue tomada porque el objetivo principal del proyecto es aprender fundamentos sólidos de ingeniería de software antes de abordar arquitecturas más avanzadas como Event Sourcing, CQRS, Microservicios o Multi-Tenancy
 
@@ -293,10 +306,10 @@ PostgreSQL
 Para ver la diferencia entre dataclasses, ORM y repositorios, consulta
 [la guía de infraestructura](./infrastructure/README.md).
 
-La parte inferior del diagrama describe el diseño buscado, no una integración
-completa: algunos routers todavía pasan `None` en lugar de repositorios. Por
-eso, los endpoints de creación que dependen de esos servicios aún no pueden
-completar el flujo con persistencia.
+El registro de owner implementa el recorrido completo del diagrama: router →
+servicio → repositorio SQLAlchemy → PostgreSQL en Neon. Algunos endpoints aún
+usan valores de ejemplo o no tienen repositorio inyectado (por ejemplo, el login),
+y se completarán junto con la autenticación.
 
 
 
@@ -389,6 +402,21 @@ Este archivo normalmente se encuentra en la raiz de tu proyecto, solo localmente
 
 Nota que aquí, yo dejo un archivo llamado `.env.template` notorio, visible a propósito, pero este no contiene secretos ni valores, solo tiene el nombres necesarios que usa el sistema. Si tu quieres logar ejecutar el código por ti mismo, lo primero que debes hacer es darle valores a las claves en este template.
 
+- **Variables que usa YourSpace**
+
+| Variable | Para qué se usa | Quién la lee |
+|---|---|---|
+| `DATABASE_URL` | Connection string **pooled** (con `-pooler` en el host). Conexiones de la API en ejecución. | `infrastructure/db/session.py` |
+| `DATABASE_URL_UNPOOLED` | Connection string **directa**. Migraciones de Alembic. | `alembic/env.py` |
+
+Ambas se leen a través de `infrastructure/config.py`, que además agrega el
+driver (`postgresql+psycopg://`). Así toda la aplicación usa el mismo driver y
+la URL se define en un único lugar.
+
+- **¿Por qué dos URLs?** El *pooler* de Neon reutiliza conexiones y soporta muchas
+  conexiones simultáneas, ideal para la API. Las migraciones necesitan una sesión
+  completa con la base de datos, por lo que usan la conexión directa.
+
 
 ## ❓Q&A
 **1. ¿Cómo inicia el servidor?**
@@ -442,23 +470,44 @@ herramientas de pruebas como Postman.
 
 Significa que los servicios asumen que el repositorio tendrá ciertos métodos, aunque todavía no existe una interfaz o contrato formal que los obligue.
 
+**8. ¿Por qué hay dos connection strings de Neon?**
 
+La pooled pasa por un *pooler* (PgBouncer) que reutiliza conexiones y se usa en
+la API. La unpooled se conecta directamente a la base y se usa para migraciones.
+Ver [Variables de Entorno](#variables-de-entorno).
+
+**9. ¿Por qué psycopg 3 y no psycopg2?**
+
+Neon recomienda psycopg 3, el driver actual de PostgreSQL para Python. Las URLs
+de Neon empiezan con `postgresql://`, y SQLAlchemy interpreta ese prefijo como
+psycopg2; por eso `infrastructure/config.py` lo cambia a `postgresql+psycopg://`
+y se evita mezclar drivers en un mismo proyecto.
+
+**10. ¿Qué hace Alembic y por qué no basta con crear las tablas a mano?**
+
+Alembic versiona los cambios del esquema como archivos (`alembic/versions/`).
+Cualquier persona o entorno puede reproducir la misma base de datos con
+`alembic upgrade head`, y los cambios quedan en el historial de git. Los
+`relationship()` de los modelos no afectan al esquema: Alembic solo observa
+tablas, columnas, claves foráneas e índices.
 
 ---
 
 ## Flujos de casos de uso
 
-Los siguientes pasos describen el comportamiento previsto en los servicios; no
-significan que todos los endpoints estén conectados a la base de datos.
+Los flujos marcados como **implementado** recorren todas las capas hasta la base
+de datos. Los demás describen el comportamiento previsto en los servicios.
 
-### Registro de propietario
+### Registro de propietario — implementado
 
 1. El schema de entrada valida los tipos y formatos del request.
-2. El router llama al servicio con los datos y un repositorio.
+2. El router construye el repositorio con la sesión de base de datos y llama al servicio.
 3. El servicio comprueba si el email ya existe, genera el hash de contraseña,
    crea el objeto de dominio y pide al repositorio que lo guarde.
-4. El schema de respuesta selecciona los campos que se devuelven; no incluye la
+4. El repositorio traduce el objeto de dominio a un modelo ORM y lo persiste en Neon.
+5. El schema de respuesta selecciona los campos que se devuelven; no incluye la
    contraseña ni el hash.
+6. Si el email ya existe, la API responde `409 Conflict`.
 
 ### Inicio de sesión
 
@@ -471,11 +520,25 @@ significan que todos los endpoints estén conectados a la base de datos.
 
 ## Estado del desarrollo
 
-El repositorio contiene schemas, routers, servicios, modelos de dominio, fakes
-para pruebas unitarias y adaptadores SQLAlchemy en desarrollo. La API aún no
-inyecta repositorios reales de forma consistente. Las pruebas actuales se
-centran en servicios con fakes; las pruebas de integración con una base de datos
-y las migraciones versionadas aún deben incorporarse. Consulta
-[la guía de pruebas](./tests/README.md) y
-[la guía de persistencia](./infrastructure/README.md) para conocer el propósito
-de cada etapa.
+Ha sido implementado el flujo completo del primer caso de uso, crear un owner.
+Falta: 
+- Ajustar pruebas unitarias existentes a los cambios realizados
+- Definir todas las excepciones de dominio
+- IMplementar JWT
+- Seguir actualizando documentación a medida que avanzamos
+- Nuevos Unit Test a medida que se establezcan más flujos
+
+Fases Siguientes: 
+- Fase 1: consolidar el flujo del owner (corta). Verificar el 409, escribir el test de mapeos y el de API, pasar el escaneo de Sonar y actualizar la documentación (más abajo).
+- Fase 2: preparar el patrón antes de replicarlo. Los repositorios de space y reservation se escribirán copiando lo que hiciste con owner. Por eso conviene fijar primero el patrón correcto, antes de copiarlo tres veces:
+1. El contrato de repositorio (Protocol) en domain/repositories/, junto a tus fakes.
+api/dependencies.py para construir los repositorios.
+2. Los manejadores globales de errores en la API: excepciones de dominio → códigos HTTP, y errores de base de datos → 503. 
+
+Esta es también la mejor ocasión para completar las excepciones de dominio (tu primer pendiente), porque cada una tendrá un código HTTP asociado.
+
+- Fase 3: JWT. Va antes que space y reservation porque esos flujos necesitan saber quién es el owner autenticado: un espacio pertenece al owner del token. Incluiría login real, una dependencia get_current_owner y rutas protegidas. La documentación reciente de FastAPI usa PyJWT (gratuita), y la clave secreta y el tiempo de expiración irían en config.py y .env.
+
+- Fase 4: flujos de space y reservation. Aquí cabe tu pendiente de revisar los casos de uso: es más productivo revisarlos cuando los conectas al router y a la base de datos, porque ahí aparecen los fallos reales (solapamientos, capacidad, pertenencia).
+
+- Fase 5: el agente. Al final, como práctica. Una buena base es que el agente use los mismos servicios o endpoints, con el owner autenticado, de modo que no tenga acceso a nada que el owner no pueda hacer por sí mismo. Lo diseñamos cuando llegue el momento.
