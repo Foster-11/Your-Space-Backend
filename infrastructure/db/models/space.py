@@ -22,13 +22,13 @@ class SpaceInfrastructureModel(Base):
     
     # Relaciones ORM; los nombres de destino deben coincidir con las clases mapeadas.
     owner = orm.relationship(
-        "Owner", # Nombre ORM esperado de la clase mapeada de propietario.
+        "OwnerInfrastructureModel", # Nombre ORM esperado de la clase mapeada de propietario.
         back_populates="spaces" # Atributo inverso en el modelo de propietario.
     )
 
 
     reservations = orm.relationship(
-        "Reservation", # Nombre ORM esperado de la clase mapeada de reserva.
+        "ReservationInfrastructureModel", # Nombre ORM esperado de la clase mapeada de reserva.
         back_populates="space",
         cascade="all, delete-orphan" # Al borrar el espacio por el ORM, también borra sus reservas.
     )

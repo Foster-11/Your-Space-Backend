@@ -21,7 +21,7 @@ class OwnerInfrastructureModel(Base):
 
     # Relación ORM con los espacios de este propietario.
     spaces = orm.relationship(
-        "Space", # Nombre ORM esperado de la clase mapeada en el módulo de espacios.
+        "SpaceInfrastructureModel", # Nombre ORM esperado de la clase mapeada en el módulo de espacios.
         back_populates="owner", # Atributo inverso declarado en el modelo de espacio.
         cascade="all, delete-orphan" # Al borrar al propietario por el ORM, también borra sus espacios.
     )

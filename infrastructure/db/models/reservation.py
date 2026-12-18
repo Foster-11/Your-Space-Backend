@@ -40,6 +40,6 @@ class ReservationInfrastructureModel(Base):
     # Relación ORM con el espacio al que pertenece esta reserva.
 
     space = orm.relationship(
-        "Space", # Nombre ORM esperado de la clase mapeada de espacio.
+        "SpaceInfrastructureModel", # Nombre ORM esperado de la clase mapeada de espacio.
         back_populates="reservations" # Atributo inverso del modelo de espacio.
     )

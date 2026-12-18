@@ -84,3 +84,37 @@ en algunos casos, por lo que la persistencia no está conectada al flujo HTTP.
 
 
 
+# TroubleShooting
+
+## TS-INFRA-001: `getaddrinfo failed` al conectar con Neon (Windows)
+
+**Síntoma**
+`psycopg.OperationalError: failed to resolve host 'ep-xxxx.<region>.aws.neon.tech':
+[Errno 11001] getaddrinfo failed`
+
+**Diagnóstico**
+- El error ocurre antes de enviar credenciales: es un fallo de resolución de nombres,
+  no de autenticación ni de pooled/unpooled.
+- `nslookup <host>` resuelve correctamente, pero Python falla. `nslookup` hace su propia
+  consulta DNS; Python usa el resolver del sistema operativo.
+
+**Causa probable**
+Caché DNS de Windows con una respuesta negativa o desactualizada (por ejemplo, tras
+regenerar el endpoint). Se infiere porque limpiar la caché lo resolvió.
+
+**Solución**
+Ejecutar la terminal como administrador y limpiar la caché:
+
+- PowerShell / CMD: `ipconfig /flushdns`
+- Git Bash: `ipconfig //flushdns`
+  (con un solo `/`, MSYS lo interpreta como una ruta de archivo)
+
+**Verificación**
+`python neonTestConnection.py` imprime la versión de PostgreSQL.
+
+**Si persiste**
+Probar `socket.getaddrinfo(host, 5432)` desde Python, revisar VPN/antivirus y
+comprobar el puerto con `Test-NetConnection <host> -Port 5432`.
+
+
+
